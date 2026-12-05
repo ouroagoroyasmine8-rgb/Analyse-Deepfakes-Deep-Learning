@@ -1,2 +1,52 @@
 # Analyse-Deepfakes-Deep-Learning
+
 Ce projet consiste à entraîner un modèle de deep learning (CNN, Vision Transformer, ou architecture spécialisée comme XceptionNet) capable de classifier des images comme "réelles" ou "générées/manipulées", en s'appuyant sur des artefacts visuels subtils (textures, fréquences, incohérences de pixels) souvent invisibles à l'œil nu.
+
+Notre équipe compare deux approches sur le dataset **CIFAKE** : un **CNN** (PyTorch) et un **Vision Transformer** (ViT).
+
+## Dataset : CIFAKE
+- `train/REAL` : 50 000 images
+- `train/FAKE` : 50 000 images
+- `test/REAL` : 10 000 images
+- `test/FAKE` : 10 000 images
+- Images RGB 32x32 (JPEG)
+
+Source : Kaggle (CIFAKE). Les données ne sont **pas** versionnées (voir `.gitignore`).
+
+## Structure du projet
+```
+cifake-cnn/
+├─ configs/        # hyperparamètres
+├─ data/           # raw / interim / processed (non versionné)
+├─ notebooks/      # exploration & expériences
+├─ src/            # code réutilisable (data, models, training, utils)
+├─ outputs/        # checkpoints, figures, logs (non versionné)
+├─ docs/           # journal de bord & notes
+└─ requirements.txt
+```
+
+## Installation
+```bash
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+## Workflow
+1. **Local (VS Code)** : préparation des données, split train/val/test, exploration, petit test CPU.
+2. **Colab** : entraînement complet sur GPU.
+3. **GitHub** : code, configs et documentation uniquement.
+
+## Feuille de route
+- [x] Phase 0 — Préparation des données + splits
+- [ ] Phase 1 — CNN baseline
+- [ ] Phase 2 — Pipeline d'entraînement (Colab)
+- [ ] Phase 3 — Entraînement
+- [ ] Phase 4 — Évaluation (precision/recall/F1, matrice de confusion)
+- [ ] Phase 5 — Amélioration (augmentation, transfer learning)
+- [ ] Phase 6 — Publication GitHub & reproductibilité
+
+## Reproductibilité
+- Seed fixée dans `configs/config.yaml`
+- Splits figés dans `data/processed/`
+- Journal des choix : `docs/journal.md`

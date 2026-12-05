@@ -1,0 +1,35 @@
+# ---- Données brutes (jamais commitées) ----
+data/raw/*
+data/interim/*
+data/processed/*
+!data/**/.gitkeep
+!data/processed/*.csv
+
+# ---- Sorties d'entraînement ----
+outputs/checkpoints/*
+outputs/figures/*
+outputs/logs/*
+!outputs/**/.gitkeep
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# ---- Modèles / checkpoints ----
+*.pth
+*.pt
+*.ckpt
+
+# ---- Secrets / env ----
+.env
+.env.*
+
+# ---- OS / éditeurs ----
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
