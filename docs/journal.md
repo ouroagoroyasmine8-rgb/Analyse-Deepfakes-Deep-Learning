@@ -35,3 +35,14 @@
 - `notebooks/02_train_colab.ipynb` : clone repo, données depuis Google Drive (zip -> disque local), entraînement GPU, checkpoints/logs sur Drive.
 - Décision : images partagées via Kaggle/Drive ; seuls les CSV de split sont versionnés.
 - Prochaines étapes : lancer l'entraînement réel sur Colab, puis évaluation détaillée (precision/recall/F1, matrice de confusion, ROC-AUC).
+
+## Session 4 — Entraînement et évaluation (CNN)
+- Entraînement sur Colab (GPU T4) via `notebooks/02_train_colab.ipynb` ; données depuis Google Drive, checkpoints et logs sur Drive.
+- Meilleure **validation accuracy : 0.9597**.
+- Évaluation sur le **test** (20 000 images jamais vues) :
+  - accuracy 0.9608, precision(FAKE) 0.9581, recall(FAKE) 0.9638, F1 0.9610, ROC-AUC 0.9926.
+  - Matrice de confusion : TN=9579, FP=421, FN=362, TP=9638.
+- Val ≈ Test → **bonne généralisation**, pas d'overfitting notable.
+- `src/training/evaluate.py` ajouté (métriques, matrice de confusion, `predictions_<split>.csv` par image).
+- `src/utils/compare_models.py` + `docs/comparison_protocol.md` pour comparer équitablement CNN vs ViT.
+- Prochaines étapes : ViT de la binôme (mêmes splits/métriques), comparaison côte à côte, éventuelles améliorations.

@@ -37,12 +37,30 @@ python -m pip install -r requirements.txt
 2. **Colab** : entraînement complet sur GPU via `notebooks/02_train_colab.ipynb` (données depuis Google Drive, checkpoints sauvegardés sur Drive).
 3. **GitHub** : code, configs et documentation uniquement.
 
+## Résultats — CNN (test, 20 000 images jamais vues)
+| Métrique | Valeur |
+|---|---|
+| Accuracy | 0.9608 |
+| Precision (FAKE) | 0.9581 |
+| Recall (FAKE) | 0.9638 |
+| F1 (FAKE) | 0.9610 |
+| ROC-AUC | 0.9926 |
+
+Matrice de confusion :
+```
+            Prédit REAL  Prédit FAKE
+Réel REAL        9579          421
+Réel FAKE         362         9638
+```
+
+Validation accuracy 0.9597 / Test 0.9608 → bonne généralisation (pas d'overfitting notable).
+
 ## Feuille de route
 - [x] Phase 0 — Préparation des données + splits
 - [x] Phase 1 — CNN baseline
 - [x] Phase 2 — Pipeline d'entraînement (Dataset, transforms, train.py, notebook Colab)
-- [ ] Phase 3 — Entraînement (à lancer sur Colab)
-- [ ] Phase 4 — Évaluation (precision/recall/F1, matrice de confusion)
+- [x] Phase 3 — Entraînement (Colab GPU)
+- [x] Phase 4 — Évaluation (precision/recall/F1, matrice de confusion)
 - [ ] Phase 5 — Amélioration (augmentation, transfer learning)
 - [ ] Phase 6 — Publication GitHub & reproductibilité
 
