@@ -24,3 +24,14 @@
 - `.gitignore` ajusté pour versionner uniquement les CSV de `data/processed/`.
 - `data/README.md` ajouté (procédure + checksum pour la binôme).
 - Prochaines étapes : `Dataset` PyTorch + transforms, puis notebook d'exploration visuelle.
+
+## Session 3 — Pipeline PyTorch et modèle
+- Notebook `notebooks/01_exploration.ipynb` (comptes, grille REAL/FAKE, stats pixels) exécuté et poussé.
+- `src/data/transforms.py` : `build_transforms(train, mean, std, resize)` (flip en train seulement, ToTensor, Normalize).
+- `src/data/dataset.py` : `CifakeDataset` -> `(image, label)`.
+- `src/utils/sanity_check.py` : vérifie formes `(128,3,32,32)`, dtypes, normalisation `[-1,1]`, équilibre des classes. OK.
+- `src/models/cnn.py` : `SimpleCNN` (3 blocs conv+pool, dense + dropout), 618 306 paramètres, sortie `(B,2)`.
+- `src/training/train.py` : boucle train/val, Adam, CrossEntropy, sauvegarde du meilleur modèle, early stopping, historique CSV. Smoke test CPU OK.
+- `notebooks/02_train_colab.ipynb` : clone repo, données depuis Google Drive (zip -> disque local), entraînement GPU, checkpoints/logs sur Drive.
+- Décision : images partagées via Kaggle/Drive ; seuls les CSV de split sont versionnés.
+- Prochaines étapes : lancer l'entraînement réel sur Colab, puis évaluation détaillée (precision/recall/F1, matrice de confusion, ROC-AUC).

@@ -17,7 +17,7 @@ Source : Kaggle (CIFAKE). Les données ne sont **pas** versionnées (voir `.giti
 ```
 cifake-cnn/
 ├─ configs/        # hyperparamètres
-├─ data/           # raw / interim / processed (non versionné)
+├─ data/           # raw non versionné ; processed = splits CSV versionnés
 ├─ notebooks/      # exploration & expériences
 ├─ src/            # code réutilisable (data, models, training, utils)
 ├─ outputs/        # checkpoints, figures, logs (non versionné)
@@ -34,14 +34,14 @@ python -m pip install -r requirements.txt
 
 ## Workflow
 1. **Local (VS Code)** : préparation des données, split train/val/test, exploration, petit test CPU.
-2. **Colab** : entraînement complet sur GPU.
+2. **Colab** : entraînement complet sur GPU via `notebooks/02_train_colab.ipynb` (données depuis Google Drive, checkpoints sauvegardés sur Drive).
 3. **GitHub** : code, configs et documentation uniquement.
 
 ## Feuille de route
 - [x] Phase 0 — Préparation des données + splits
-- [ ] Phase 1 — CNN baseline
-- [ ] Phase 2 — Pipeline d'entraînement (Colab)
-- [ ] Phase 3 — Entraînement
+- [x] Phase 1 — CNN baseline
+- [x] Phase 2 — Pipeline d'entraînement (Dataset, transforms, train.py, notebook Colab)
+- [ ] Phase 3 — Entraînement (à lancer sur Colab)
 - [ ] Phase 4 — Évaluation (precision/recall/F1, matrice de confusion)
 - [ ] Phase 5 — Amélioration (augmentation, transfer learning)
 - [ ] Phase 6 — Publication GitHub & reproductibilité
