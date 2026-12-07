@@ -1,0 +1,17 @@
+{
+  "n_common": 20000,
+  "CNN": {
+    "accuracy": 0.96085,
+    "precision_fake": 0.9581469330947411,
+    "recall_fake": 0.9638,
+    "f1_fake": 0.9609651527992422,
+    "roc_auc": 0.9926004
+  },
+  "ViT": {
+    "accuracy": 0.99215,
+    "precision_fake": 0.9910206524992518,
+    "recall_fake": 0.9933,
+    "f1_fake": 0.9921590171303002,
+    "roc_auc": 0.999671695
+  }
+}
