@@ -55,6 +55,28 @@ Réel FAKE         362         9638
 
 Validation accuracy 0.9597 / Test 0.9608 → bonne généralisation (pas d'overfitting notable).
 
+## Résultats — ViT-Small/16 (test, 20 000 images jamais vues)
+| Métrique | Valeur |
+|---|---|
+| Accuracy | 0.99215 |
+| Precision (FAKE) | 0.9910 |
+| Recall (FAKE) | 0.9933 |
+| F1 (FAKE) | 0.9922 |
+| ROC-AUC | 0.9997 |
+
+## Comparaison CNN vs ViT
+| Métrique | CNN | ViT | Écart |
+|---|---|---|---|
+| Accuracy | 0.96085 | **0.99215** | +0.0313 |
+| Precision (FAKE) | 0.9581 | **0.9910** | +0.0329 |
+| Recall (FAKE) | 0.9638 | **0.9933** | +0.0295 |
+| F1 (FAKE) | 0.9610 | **0.9922** | +0.0312 |
+| ROC-AUC | 0.9926 | **0.9997** | +0.0071 |
+
+Le ViT l'emporte sur toutes les métriques (~5× moins d'erreurs) grâce au transfert learning,
+au prix d'un modèle bien plus lourd (21,7 M vs 0,62 M de paramètres).
+Rapport détaillé : [`docs/comparaison_cnn_vit.md`](docs/comparaison_cnn_vit.md).
+
 ## Feuille de route
 - [x] Phase 0 — Préparation des données + splits
 - [x] Phase 1 — CNN baseline
