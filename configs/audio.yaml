@@ -1,0 +1,49 @@
+# Configuration de la partie audio (ASVspoof 2019 LA).
+# La partie image garde sa propre configuration : configs/config.yaml.
+
+project:
+  name: asvspoof2019-la-audio-cnn
+  seed: 42
+
+data:
+  raw_dir: data/raw/audio            # contient le dossier LA/ extrait de LA.zip
+  la_dir: LA                         # relatif à raw_dir
+  processed_dir: data/processed/audio  # manifests CSV versionnés
+  splits: [train, dev, eval]         # partitions officielles, jamais redécoupées
+  classes: [REAL, FAKE]              # 0 = bonafide, 1 = spoof
+  sample_rate: 16000                 # Hz, mono
+  clip_seconds: 4.0                  # durée fixe (coupe ou répétition)
+  num_workers: 2
+
+features:                            # spectrogramme log-mel (torchaudio)
+  n_fft: 512
+  win_length: 400                    # 25 ms à 16 kHz
+  hop_length: 160                    # 10 ms à 16 kHz
+  n_mels: 80
+  f_min: 20.0
+  f_max: 8000.0
+
+model:
+  name: audio_cnn
+  num_classes: 2
+  channels: [16, 32, 64, 128]
+  dropout: 0.3
+
+training:
+  batch_size: 64
+  epochs: 20
+  patience: 5                        # early stopping sur l'EER dev
+  learning_rate: 0.001
+  weight_decay: 0.0001
+  class_weights: auto                # n / (2 * n_classe), calculé sur train
+  device: auto
+
+smoke:                               # test rapide CPU (--smoke)
+  train_per_class: 64
+  dev_per_class: 32
+  batch_size: 16
+
+outputs:
+  checkpoint_dir: outputs/checkpoints/audio
+  log_dir: outputs/logs/audio
+  fig_dir: outputs/figures/audio

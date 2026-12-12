@@ -77,6 +77,61 @@ Le ViT l'emporte sur toutes les métriques (~5× moins d'erreurs) grâce au tran
 au prix d'un modèle bien plus lourd (21,7 M vs 0,62 M de paramètres).
 Rapport détaillé : [`docs/comparaison_cnn_vit.md`](docs/comparaison_cnn_vit.md).
 
+## Extension audio : ASVspoof 2019 LA (voix réelle / voix synthétique)
+Détection de deepfakes **audio** (la vidéo viendra plus tard). La partie image ci-dessus est inchangée.
+
+- **Données** : ASVspoof 2019, partie **LA** ([Edinburgh DataShare](https://datashare.ed.ac.uk/handle/10283/3336),
+  `LA.zip`, 7,64 Go, licence ODC-By 1.0), extraite dans `data/raw/audio/` (jamais commitée).
+  Partitions officielles conservées : train 25 380 / dev 24 844 / eval 71 237 fichiers, ~9 FAKE pour 1 REAL.
+- **Labels** : 0 = REAL (bonafide), 1 = FAKE (spoof), comme pour les images.
+- **Baseline** : mono 16 kHz, 4 s (coupe ou répétition), log-mel 80 bandes, petit CNN (4 blocs + pooling
+  adaptatif, ~98k paramètres), CrossEntropy **pondérée** par classe.
+- **Métriques** : **EER** (principale), ROC-AUC, F1, matrice de confusion, EER par attaque.
+  Seuil choisi sur **dev** (point EER), réutilisé tel quel sur eval.
+- **Config** : `configs/audio.yaml` (seed, prétraitement, hyperparamètres).
+
+Fichiers : `src/data/audio_splits.py`, `src/data/audio_dataset.py`, `src/models/audio_cnn.py`,
+`src/utils/audio_metrics.py`, `src/training/train_audio.py`, `src/training/evaluate_audio.py`,
+`notebooks/04_train_audio_colab.ipynb`.
+
+```bash
+python src/data/audio_splits.py                              # manifests data/processed/audio/*.csv
+python src/training/train_audio.py --smoke                   # test CPU rapide
+python src/training/evaluate_audio.py --split dev --smoke    # seuil choisi sur dev
+python src/training/evaluate_audio.py --split eval --smoke   # seuil dev appliqué à eval
+```
+Entraînement complet : `notebooks/04_train_audio_colab.ipynb` sur Colab (GPU). À la première session, le notebook
+télécharge lui-même `LA.zip` depuis Edinburgh DataShare, vérifie son MD5 et le conserve dans
+`MyDrive/asvspoof2019/LA.zip` (8 Go libres nécessaires sur Drive) ; rien à téléverser. Sorties audio séparées : `outputs/{checkpoints,logs,figures}/audio/`.
+
+## Extension vidéo : FaceForensics++ c23 (visage réel / visage manipulé)
+- **Données** : [FaceForensics++](https://github.com/ondyari/FaceForensics), compression **c23**, accès sur
+  formulaire officiel. Vidéos originales + 4 méthodes (Deepfakes, Face2Face, FaceSwap, NeuralTextures),
+  dans `data/raw/video/` (jamais commitées).
+  Partitions **officielles** : train 3 600 / val 700 / test 700 vidéos (720 / 140 / 140 identités, 1 REAL pour 4 FAKE).
+- **Labels** : 0 = REAL (original), 1 = FAKE (manipulée).
+- **Prétraitement** : 16 images réparties sur chaque vidéo, visage détecté avec YuNet (OpenCV), recadrage
+  carré + 30 % de marge, 224x224 -> `data/interim/video/` (non versionné).
+- **Modèle** : EfficientNet-B0 pré-entraîné ImageNet (torchvision), tête à 2 classes, CrossEntropy pondérée.
+  Score vidéo = moyenne des `prob_fake` de ses visages.
+- **Métriques au niveau vidéo** : ROC-AUC, EER, F1, matrice de confusion, AUC/EER par méthode.
+  Seuil choisi sur **val**, réutilisé tel quel sur test.
+- **Config** : `configs/video.yaml`.
+
+Fichiers : `src/data/video_splits.py`, `src/data/video_faces.py`, `src/data/video_dataset.py`,
+`src/models/video_cnn.py`, `src/training/train_video.py`, `src/training/evaluate_video.py`,
+`notebooks/05_train_video_colab.ipynb`.
+
+```bash
+python src/data/video_splits.py                       # manifests data/processed/video/videos_*.csv
+python src/data/video_faces.py --only-existing        # visages des vidéos présentes
+python src/training/train_video.py --smoke            # test CPU rapide
+python src/training/evaluate_video.py --split val --smoke
+python src/training/evaluate_video.py --split test --smoke
+```
+Entraînement complet : `notebooks/05_train_video_colab.ipynb` (téléchargement c23, extraction des visages,
+entraînement GPU). Sorties séparées : `outputs/{checkpoints,logs,figures}/video/`.
+
 ## Feuille de route
 - [x] Phase 0 — Préparation des données + splits
 - [x] Phase 1 — CNN baseline

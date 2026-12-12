@@ -9,3 +9,6 @@ scikit-learn>=1.4
 PyYAML>=6.0
 tqdm>=4.66
 jupyter>=1.0
+torchaudio>=2.2
+soundfile>=0.12
+opencv-python>=4.8
