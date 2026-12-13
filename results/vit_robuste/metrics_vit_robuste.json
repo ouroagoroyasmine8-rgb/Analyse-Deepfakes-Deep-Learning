@@ -1,0 +1,49 @@
+{
+  "split": "test",
+  "n": 20000,
+  "accuracy": 0.9908,
+  "precision_fake": 0.986422200198216,
+  "recall_fake": 0.9953,
+  "f1_fake": 0.9908412145345943,
+  "roc_auc": 0.9996506150000001,
+  "confusion_matrix": [
+    [
+      9863,
+      137
+    ],
+    [
+      47,
+      9953
+    ]
+  ],
+  "entrainement": {
+    "init": "best_vit.pth (v1.0)",
+    "epochs": 3,
+    "lr": 3e-05,
+    "p_degradation": 0.5,
+    "familles": [
+      "jpeg",
+      "flou",
+      "bruit",
+      "reduction"
+    ],
+    "niveaux": {
+      "jpeg": [
+        10,
+        95
+      ],
+      "flou": [
+        0.3,
+        2.2
+      ],
+      "bruit": [
+        0.01,
+        0.22
+      ],
+      "reduction": [
+        0.25,
+        0.9
+      ]
+    }
+  }
+}
