@@ -1,0 +1,52 @@
+# Configuration de la partie vidéo (FaceForensics++, compression c23).
+# Les parties image (configs/config.yaml) et audio (configs/audio.yaml) gardent leur configuration.
+
+project:
+  name: ffpp-c23-video-cnn
+  seed: 42
+
+data:
+  raw_dir: data/raw/video              # racine FF++ : original_sequences/, manipulated_sequences/
+  interim_dir: data/interim/video      # visages extraits (JPEG) + manifests par image
+  processed_dir: data/processed/video  # manifests CSV par vidéo, versionnés
+  compression: c23
+  methods: [Deepfakes, Face2Face, FaceSwap, NeuralTextures]
+  splits: [train, val, test]           # partitions officielles FF++, jamais redécoupées
+  splits_dir: data/raw/video/splits    # train.json / val.json / test.json officiels
+  splits_url: https://raw.githubusercontent.com/ondyari/FaceForensics/master/dataset/splits
+  classes: [REAL, FAKE]                # 0 = original, 1 = manipulée
+  num_workers: 2
+
+faces:                                 # extraction des visages (une seule fois)
+  frames_per_video: 16                 # images réparties uniformément sur la vidéo
+  image_size: 224
+  margin: 0.3                          # marge autour de la boîte du visage (30 %)
+  score_threshold: 0.6                 # confiance minimale du détecteur
+  fallback: center                     # aucun visage : recadrage central (center) ou ignorer (skip)
+  jpeg_quality: 95
+  detector_model: data/raw/models/face_detection_yunet_2023mar.onnx
+  detector_url: https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx
+
+model:
+  name: efficientnet_b0
+  pretrained: true                     # poids ImageNet (torchvision)
+  num_classes: 2
+  dropout: 0.3
+
+training:
+  batch_size: 64
+  epochs: 10
+  patience: 3                          # early stopping sur l'AUC vidéo de val
+  learning_rate: 0.0003
+  weight_decay: 0.0001
+  class_weights: auto                  # n / (2 * n_classe), calculé sur les images de train
+  device: auto
+
+smoke:                                 # test rapide CPU (--smoke)
+  videos_per_class: 4
+  batch_size: 16
+
+outputs:
+  checkpoint_dir: outputs/checkpoints/video
+  log_dir: outputs/logs/video
+  fig_dir: outputs/figures/video

@@ -4,6 +4,14 @@ data/interim/*
 data/processed/*
 !data/**/.gitkeep
 !data/processed/*.csv
+# Manifests audio (ASVspoof) : seuls les CSV sont versionnés
+!data/processed/audio/
+data/processed/audio/*
+!data/processed/audio/*.csv
+# Manifests vidéo (FaceForensics++) : seuls les CSV sont versionnés
+!data/processed/video/
+data/processed/video/*
+!data/processed/video/*.csv
 
 # ---- Sorties d'entraînement ----
 outputs/checkpoints/*
