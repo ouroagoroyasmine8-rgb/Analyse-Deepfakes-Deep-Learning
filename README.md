@@ -15,7 +15,7 @@ Source : Kaggle (CIFAKE). Les données ne sont **pas** versionnées (voir `.giti
 
 ## Structure du projet
 ```
-cifake-cnn/
+Analyse-Deepfakes-Deep-Learning/
 ├─ configs/        # hyperparamètres
 ├─ data/           # raw non versionné ; processed = splits CSV versionnés
 ├─ notebooks/      # exploration & expériences
@@ -28,9 +28,35 @@ cifake-cnn/
 ## Installation
 ```bash
 python -m venv .venv
+# Windows (PowerShell)
 .\.venv\Scripts\Activate.ps1
+# Linux / macOS
+source .venv/bin/activate
 python -m pip install -r requirements.txt
 ```
+
+## Données
+Les images CIFAKE ne sont pas dans le dépôt. Pour les télécharger (compte Kaggle requis) :
+```python
+import kagglehub
+path = kagglehub.dataset_download("birdy654/cifake-real-and-ai-generated-synthetic-images")
+```
+Copier ensuite les dossiers `train/` et `test/` dans `data/raw/` (on doit obtenir `data/raw/train/REAL`, `data/raw/train/FAKE`, etc.).
+Les splits figés sont déjà dans `data/processed/` ; `python src/data/splits.py` les régénère à l'identique.
+
+## Poids des modèles
+Les poids entraînés sont dans la Release GitHub **v1.0** (onglet *Releases*) :
+- `best_model_cnn.pth` : SimpleCNN, à charger avec `SimpleCNN().load_state_dict(torch.load(...))`
+- `best_vit.pth` : ViT-Small/16 fine-tuné, à charger dans la classe `ViTCifake` du notebook 03
+
+## Reproduire les résultats
+```bash
+python src/utils/sanity_check.py                       # vérifie les données
+python src/training/train.py --smoke                   # essai express (CPU)
+python src/training/evaluate.py --checkpoint best_model_cnn.pth --split test
+python src/utils/compare_models.py --cnn results/cnn/predictions_test_cnn.csv --vit results/vit/predictions_test_vit.csv
+```
+ViT : `notebooks/03_vit_finetune_colab.ipynb` (Colab GPU). Robustesse : `notebooks/06_robustness_colab.ipynb`, protocole dans `docs/robustness_protocol.md`.
 
 ## Workflow
 1. **Local (VS Code)** : préparation des données, split train/val/test, exploration, petit test CPU.
@@ -138,7 +164,8 @@ entraînement GPU). Sorties séparées : `outputs/{checkpoints,logs,figures}/vid
 - [x] Phase 2 — Pipeline d'entraînement (Dataset, transforms, train.py, notebook Colab)
 - [x] Phase 3 — Entraînement (Colab GPU)
 - [x] Phase 4 — Évaluation (precision/recall/F1, matrice de confusion)
-- [ ] Phase 5 — Amélioration (augmentation, transfer learning)
+- [x] Phase 5 — Transfer learning (ViT-Small/16)
+- [ ] Phase 5b — Robustesse (JPEG, flou, bruit, réduction), démo, Grad-CAM
 - [ ] Phase 6 — Publication GitHub & reproductibilité
 
 ## Reproductibilité
