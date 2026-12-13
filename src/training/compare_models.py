@@ -62,7 +62,9 @@ def main() -> None:
         probs, labels = predict(net, DataLoader(ds, batch_size=96, num_workers=4), device, device.type == "cuda")
         frame = pd.DataFrame({"generator": ds.generators, "label": labels, "prob": probs})
         frame["correct"] = (frame.prob >= thr).astype(int) == frame.label
-        per = frame.groupby("generator").correct.mean().rename(name)
+        # Probabilités gardées pour tracer les courbes ROC « avant / après » sur les mêmes images
+        frame.to_csv(out_dir / f"comparaison_predictions_{name}.csv", index=False)
+        per =frame.groupby("generator").correct.mean().rename(name)
         tables.append(per)
         print(f"{name}: seuil {thr:.3f} | accuracy globale {frame.correct.mean():.4f}", flush=True)
         net.eval()
