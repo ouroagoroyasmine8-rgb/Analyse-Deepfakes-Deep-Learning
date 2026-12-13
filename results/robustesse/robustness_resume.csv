@@ -1,0 +1,2 @@
+modele,acc_propre,acc_moyenne_perturbee,acc_moy_jpeg,acc_moy_flou,acc_moy_bruit,acc_moy_reduction,pire_cas,acc_pire_cas
+vit,0.99215,0.81646875,0.9565699999999999,0.7018375,0.864525,0.6717333333333334,flou 1.0,0.5894
