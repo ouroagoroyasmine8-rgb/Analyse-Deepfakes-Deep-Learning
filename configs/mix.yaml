@@ -1,0 +1,46 @@
+# Jeu combiné : Tiny-GenImage + Defactify (générateurs récents) + Unsplash (photos réelles pro).
+# Images réelles : ImageNet. Images FAKE : ADM, BigGAN, GLIDE, Midjourney, SD1.4/1.5, VQDM, Wukong.
+# Labels : 0 = REAL, 1 = FAKE (même convention que CIFAKE).
+
+project:
+  name: mix-vit
+  seed: 42
+
+data:
+  # Parquet téléchargés depuis Hugging Face (TheKernel01/Tiny-GenImage)
+  parquet_dir: data/raw/genimage/data
+  # Images ré-encodées en JPEG (toutes de la même façon, voir genimage_prepare.py)
+  raw_dir: data/raw
+  processed_dir: data/processed/mix
+  # Côté court ramené à cette taille puis recadrage central carré
+  stored_size: 256
+  jpeg_quality: 95
+  image_size: 224
+  val_ratio: 0.1          # part du split « train » HF gardée pour la validation
+  num_workers: 4
+
+model:
+  name: vit_small_patch16_224.augreg_in21k_ft_in1k
+  num_classes: 2
+
+training:
+  batch_size: 48
+  epochs: 6
+  patience: 3
+  learning_rate: 0.00005
+  weight_decay: 0.05
+  warmup_ratio: 0.05
+  amp: true
+  device: auto
+
+augment:
+  # Dégradations « vie réelle » : les photos d'internet sont recompressées et redimensionnées
+  jpeg_prob: 0.5
+  jpeg_quality: [50, 95]
+  blur_prob: 0.1
+  crop_scale: [0.6, 1.0]
+
+outputs:
+  checkpoint_dir: outputs/checkpoints/mix
+  log_dir: outputs/logs/mix
+  figure_dir: outputs/figures/mix

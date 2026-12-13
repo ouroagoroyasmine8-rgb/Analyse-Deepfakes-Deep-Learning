@@ -7,8 +7,8 @@ puis on révèle la réponse. On peut aussi déposer ses propres fichiers.
     python src/demo/app.py            # ouvre http://127.0.0.1:7860 dans le navigateur
 
 Modèles utilisés (ils doivent déjà être entraînés) :
-- images : outputs/checkpoints/best_vit.pth (ViT, nécessite timm) sinon
-           outputs/checkpoints/best_model.pth (CNN) ;
+- images : outputs/checkpoints/genimage/best_vit_genimage.pth (ViT 224x224, Tiny-GenImage) si présent,
+           sinon le modèle CIFAKE : outputs/checkpoints/best_vit.pth (ViT) ou best_model.pth (CNN) ;
 - audio  : outputs/checkpoints/audio/best_audio_cnn.pth + seuil de
            outputs/logs/audio/threshold_dev.json (choisi sur dev).
 """
@@ -36,6 +36,7 @@ import yaml
 from PIL import Image
 
 from src.data.audio_dataset import fix_length
+from src.data.genimage_dataset import uniformise
 from src.data.transforms import build_transforms
 from src.models.audio_cnn import build_audio_model
 from src.models.cnn import SimpleCNN
@@ -69,8 +70,79 @@ class ViTCifake(torch.nn.Module):
         return self.vit(x)
 
 
-class ImageDetector:
+def uncertain_band(threshold: float) -> tuple[float, float]:
+    """Zone « Incertain » autour du seuil : de 60 % du seuil à 40 % de l'écart restant vers 1.
+    Avec un seuil de 0,50 : de 0,30 à 0,70."""
+    return 0.6 * threshold, threshold + 0.4 * (1 - threshold)
+
+
+GENERATOR_NAMES = {"SD15": "Stable Diffusion 1.5", "SD21": "Stable Diffusion 2.1", "SDXL": "Stable Diffusion XL",
+                   "SD3": "Stable Diffusion 3", "DALLE3": "DALL·E 3", "MJ6": "Midjourney v6",
+                   "Midjourney": "Midjourney v5"}
+
+
+class GenImageDetector:
+    """ViT-Small/16 fine-tuné en 224x224 (src/training/train_genimage.py), sur Tiny-GenImage seul
+    (configs/genimage.yaml) ou sur le jeu combiné GenImage + Defactify + Unsplash (configs/mix.yaml)."""
+
+    kind = "genimage"
+    name = "ViT-Small/16 (224×224)"
+
+    def __init__(self, config: str) -> None:
+        import timm
+        from torchvision import transforms as T
+
+        cfg = load_yaml(ROOT / "configs" / config)
+        ckpt = ROOT / cfg["outputs"]["checkpoint_dir"] / "best_vit_genimage.pth"
+        thr_file = ROOT / cfg["outputs"]["log_dir"] / "threshold_val.json"
+        self.net = timm.create_model(cfg["model"]["name"], pretrained=False, num_classes=2)
+        self.net.load_state_dict(torch.load(ckpt, map_location="cpu", weights_only=True))
+        self.net.eval()
+        size, stored = int(cfg["data"]["image_size"]), int(cfg["data"]["stored_size"])
+        self.stored = stored
+        self.transform = T.Compose([T.Resize(size, interpolation=T.InterpolationMode.BICUBIC), T.CenterCrop(size),
+                                    T.ToTensor(), T.Normalize(self.net.pretrained_cfg["mean"],
+                                                              self.net.pretrained_cfg["std"])])
+        self.threshold = float(json.loads(thr_file.read_text(encoding="utf-8"))["threshold"])
+        self.raw_dir = ROOT / cfg["data"]["raw_dir"]
+        self.test = pd.read_csv(ROOT / cfg["data"]["processed_dir"] / "test.csv")
+        n = f"{len(self.test):,}".replace(",", " ")
+        if config == "mix.yaml":
+            self.data_label = f"test combiné GenImage + Defactify + Unsplash, {n} images jamais vues"
+            self.about = ("Le modèle a appris sur 12 générateurs, dont DALL·E 3, Midjourney v6, SDXL et "
+                          "Stable Diffusion 3, et sur des photos réelles amateurs et professionnelles. "
+                          "Des générateurs plus récents peuvent encore le tromper : un résultat « Incertain » "
+                          "est une réponse honnête.")
+        else:
+            self.data_label = f"test Tiny-GenImage, {n} images jamais vues"
+            self.about = ("Le modèle a appris sur 7 générateurs (Midjourney, Stable Diffusion, ADM, GLIDE, BigGAN…). "
+                          "Les générateurs plus récents peuvent le tromper : un résultat « Incertain » "
+                          "est une réponse honnête.")
+
+    @torch.no_grad()
+    def prob_fake(self, image: Image.Image) -> float:
+        # Même préparation qu'à l'entraînement : côté court à 256 px puis recadrage central
+        x = self.transform(uniformise(image, self.stored)).unsqueeze(0)
+        return float(torch.softmax(self.net(x), dim=1)[0, 1])
+
+    def display(self, image: Image.Image) -> Image.Image:
+        return image.convert("RGB")
+
+    @staticmethod
+    def detail(item: dict) -> str:
+        gen = str(item.get("generator", ""))
+        if gen.startswith("Real"):
+            source = gen.split("-", 1)[1] if "-" in gen else "ImageNet"
+            return f"photo réelle ({source})"
+        return f"générée par {GENERATOR_NAMES.get(gen, gen)}"
+
+
+class CifakeDetector:
+    """Modèle CIFAKE (32x32), utilisé si le modèle Tiny-GenImage n'est pas disponible."""
+
+    kind = "cifake"
     threshold = 0.5   # seuil utilisé pour les résultats image du rapport
+    data_label = "test CIFAKE, 20 000 images jamais vues"
 
     def __init__(self, ckpt_dir: Path) -> None:
         vit_path, cnn_path = ckpt_dir / "best_vit.pth", ckpt_dir / "best_model.pth"
@@ -90,6 +162,9 @@ class ImageDetector:
         self.net.load_state_dict(torch.load(path, map_location="cpu", weights_only=True))
         self.net.eval()
         self.transform = build_transforms(train=False, mean=mean, std=std)
+        cfg = load_yaml(ROOT / "configs" / "config.yaml")
+        self.raw_dir = ROOT / cfg["data"]["raw_dir"]
+        self.test = pd.read_csv(ROOT / cfg["data"]["processed_dir"] / "test.csv")
 
     @torch.no_grad()
     def prob_fake(self, image: Image.Image) -> float:
@@ -99,6 +174,33 @@ class ImageDetector:
             image = image.resize((IMAGE_SIZE, IMAGE_SIZE), Image.BICUBIC)
         x = self.transform(image).unsqueeze(0)
         return float(torch.softmax(self.net(x), dim=1)[0, 1])
+
+    def display(self, image: Image.Image) -> Image.Image:
+        # Agrandie pour l'écran (32x32 serait illisible) ; le modèle analyse l'original
+        return image.convert("RGB").resize((288, 288), Image.NEAREST)
+
+    @staticmethod
+    def detail(item: dict) -> str:
+        return "photo CIFAR-10" if int(item["label"]) == 0 else "Stable Diffusion"
+
+
+# Modèle image retenu après comparaison (src/training/compare_models.py), puis les replis
+IMAGE_MODELS = {"mix": "mix.yaml", "genimage": "genimage.yaml"}
+DEFAULT_IMAGE_MODEL = "mix"
+
+
+def load_image_detector(choice: str = "auto") -> GenImageDetector | CifakeDetector:
+    order = [DEFAULT_IMAGE_MODEL, *[m for m in IMAGE_MODELS if m != DEFAULT_IMAGE_MODEL]] if choice == "auto" else [choice]
+    for name in order:
+        if name == "cifake":
+            break
+        cfg = load_yaml(ROOT / "configs" / IMAGE_MODELS[name])
+        needed = [ROOT / cfg["outputs"]["checkpoint_dir"] / "best_vit_genimage.pth",
+                  ROOT / cfg["outputs"]["log_dir"] / "threshold_val.json",
+                  ROOT / cfg["data"]["processed_dir"] / "test.csv"]
+        if all(p.is_file() for p in needed):
+            return GenImageDetector(IMAGE_MODELS[name])
+    return CifakeDetector(ROOT / "outputs" / "checkpoints")
 
 
 # --------------------------------------------------------------------------- audio
@@ -149,17 +251,31 @@ def score_empty(text: str) -> str:
     return f'<div class="score score--empty"><p>{html.escape(text)}</p></div>'
 
 
-def score_html(p: float, threshold: float, truth: str | None = None) -> str:
+def classify(p: float, threshold: float, band: tuple[float, float] | None = None) -> str:
+    if band is not None and band[0] <= p < band[1]:
+        return "INCERTAIN"
+    return "FAKE" if p >= threshold else "REAL"
+
+
+def score_html(p: float, threshold: float, truth: str | None = None,
+               band: tuple[float, float] | None = None) -> str:
     """Bloc résultat d'un échantillon : probabilité, jauge avec le seuil, verdict, puis la réponse."""
-    pred = "FAKE" if p >= threshold else "REAL"
+    pred = classify(p, threshold, band)
+    zone = ""
+    if band is not None:
+        zone = (f'<span class="meter__band" style="left:{100 * band[0]:.1f}%;'
+                f'width:{100 * (band[1] - band[0]):.1f}%"></span>')
+    label = "Incertain" if pred == "INCERTAIN" else f"Classé {pred}"
+    legend = (f"incertain de {fmt(band[0])} à {fmt(band[1])} · seuil {fmt(threshold)}" if band is not None
+              else f"seuil {fmt(threshold)}")
     rows = [
         '<div class="score">',
         '<div class="score__row"><span class="score__key">Probabilité FAKE</span>'
         f'<span class="score__val">{fmt(p)}</span></div>',
-        f'<div class="meter" aria-hidden="true"><span class="meter__fill" style="width:{100 * p:.1f}%"></span>'
+        f'<div class="meter" aria-hidden="true">{zone}<span class="meter__fill" style="width:{100 * p:.1f}%"></span>'
         f'<span class="meter__thr" style="left:{100 * threshold:.1f}%"></span></div>',
-        f'<div class="score__row"><span class="verdict verdict--{pred.lower()}">Classé {pred}</span>'
-        f'<span class="score__key">seuil {fmt(threshold)}</span></div>',
+        f'<div class="score__row"><span class="verdict verdict--{pred.lower()}">{label}</span>'
+        f'<span class="score__key">{legend}</span></div>',
     ]
     if truth is not None:
         rows.append(truth)
@@ -167,10 +283,16 @@ def score_html(p: float, threshold: float, truth: str | None = None) -> str:
     return "".join(rows)
 
 
-def truth_html(label: int, p: float, threshold: float, detail: str = "") -> str:
-    ok = (p >= threshold) == bool(label)
+def truth_html(label: int, p: float, threshold: float, detail: str = "",
+               band: tuple[float, float] | None = None) -> str:
+    pred = classify(p, threshold, band)
     note = f' <span class="truth__detail">{html.escape(detail)}</span>' if detail else ""
-    status = '<span class="truth__ok">correct</span>' if ok else '<span class="truth__ko">erreur</span>'
+    if pred == "INCERTAIN":
+        status = '<span class="truth__detail">le modèle n’a pas tranché</span>'
+    elif (pred == "FAKE") == bool(label):
+        status = '<span class="truth__ok">correct</span>'
+    else:
+        status = '<span class="truth__ko">erreur</span>'
     return f'<div class="truth">Réponse : <b>{NOMS[label]}</b>{note} · {status}</div>'
 
 
@@ -249,11 +371,13 @@ footer { display: none !important; }
 .score__key { color: #5F6673; font-size: 13px; }
 .score__val { font-size: 28px; font-weight: 600; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .meter { position: relative; height: 6px; background: #E8E5DE; margin: 10px 0 12px; }
+.meter__band { position: absolute; top: 0; bottom: 0; background: #D9D3C3; }
 .meter__fill { position: absolute; left: 0; top: 0; bottom: 0; background: #13202E; transition: width 360ms ease-out; }
 .meter__thr { position: absolute; top: -5px; width: 2px; height: 16px; background: #B5501C; }
 .verdict { font-size: 13px; font-weight: 600; letter-spacing: 0.04em; padding: 3px 8px; border: 1px solid; }
 .verdict--fake { color: #B5501C; border-color: #B5501C; }
 .verdict--real { color: #2A63A8; border-color: #2A63A8; }
+.verdict--incertain { color: #5F6673; border-color: #8A909A; border-style: dashed; }
 .truth { margin-top: 12px; padding-top: 10px; border-top: 1px dashed #DCD8CE; font-size: 14px; }
 .truth__detail { color: #5F6673; }
 .truth__ok { color: #2F6B3A; font-weight: 600; }
@@ -293,33 +417,32 @@ HEADER = """
 
 
 # --------------------------------------------------------------------------- interface
-def build_app(seed: int | None) -> gr.Blocks:
+def build_app(seed: int | None, image_model: str = "auto") -> gr.Blocks:
     rng = random.Random(seed)
-    img_cfg = load_yaml(ROOT / "configs" / "config.yaml")
     aud_cfg = load_yaml(ROOT / "configs" / "audio.yaml")
-
-    img_raw = ROOT / img_cfg["data"]["raw_dir"]
-    img_test = pd.read_csv(ROOT / img_cfg["data"]["processed_dir"] / "test.csv")
     aud_raw = ROOT / aud_cfg["data"]["raw_dir"]
     aud_test = pd.read_csv(ROOT / aud_cfg["data"]["processed_dir"] / "eval.csv")
 
-    images = ImageDetector(ROOT / "outputs" / "checkpoints")
+    images = load_image_detector(image_model)
+    img_raw, img_test = images.raw_dir, images.test
+    # Zone « Incertain » seulement pour le modèle Tiny-GenImage (pensé pour des photos quelconques)
+    img_band = uncertain_band(images.threshold) if images.kind == "genimage" else None
     audio = AudioDetector(aud_cfg)
 
-    def analyse(probs: list[float], threshold: float, noun: str) -> list[str]:
+    def analyse(probs: list[float], threshold: float, noun: str, band=None) -> list[str]:
         s = "AB"[suspect_of(probs)]
-        return [score_html(p, threshold) for p in probs] + [
+        return [score_html(p, threshold, band=band) for p in probs] + [
             summary_html(f"Le modèle désigne <b>{noun} {s}</b> comme le faux "
                          f"(probabilité FAKE la plus élevée).", "ink")]
 
-    def reveal(pair, probs, threshold: float, noun: str, detail=None) -> list[str]:
+    def reveal(pair, probs, threshold: float, noun: str, detail=None, band=None) -> list[str]:
         if not pair:
             msg = "Échantillons déposés à la main : la réponse n’est pas connue."
             return [gr.skip(), gr.skip(), summary_html(msg)]
         if probs is None:
             return [gr.skip(), gr.skip(), summary_html("Lancez d’abord l’analyse.")]
         blocks = [score_html(p, threshold, truth_html(int(it["label"]), p, threshold,
-                                                      detail(it) if detail else ""))
+                                                      detail(it) if detail else "", band), band)
                   for it, p in zip(pair, probs)]
         fake = "AB"[0 if int(pair[0]["label"]) == 1 else 1]
         found = suspect_of(probs) == "AB".index(fake)
@@ -329,9 +452,7 @@ def build_app(seed: int | None) -> gr.Blocks:
     # ----- images
     def img_draw():
         pair = draw_pair(img_test, rng)
-        # Agrandies pour l'écran (32x32 serait illisible) ; le modèle analyse l'original
-        big = [Image.open(img_raw / it["filepath"]).convert("RGB").resize((288, 288), Image.NEAREST)
-               for it in pair]
+        big = [images.display(Image.open(img_raw / it["filepath"])) for it in pair]
         wait = score_empty("Pas encore analysé")
         return big[0], big[1], pair, None, wait, wait, summary_html("Nouveau tirage prêt. Lancez l’analyse.")
 
@@ -343,11 +464,16 @@ def build_app(seed: int | None) -> gr.Blocks:
         else:
             return None, gr.skip(), gr.skip(), summary_html("Il faut deux images : faites un tirage ou déposez-en deux.")
         probs = [images.prob_fake(im) for im in inputs]
-        return [probs] + analyse(probs, images.threshold, "l’image")
+        return [probs] + analyse(probs, images.threshold, "l’image", img_band)
 
     def img_reveal(pair, probs):
-        return reveal(pair, probs, images.threshold, "l’image",
-                      lambda it: "photo CIFAR-10" if int(it["label"]) == 0 else "Stable Diffusion")
+        return reveal(pair, probs, images.threshold, "l’image", images.detail, img_band)
+
+    # ----- une seule image (photos trouvées sur internet, prises au téléphone…)
+    def one_analyse(image):
+        if image is None:
+            return score_empty("Déposez une image pour lancer l’analyse.")
+        return score_html(images.prob_fake(image), images.threshold, band=img_band)
 
     # ----- audio
     def aud_draw():
@@ -383,8 +509,8 @@ def build_app(seed: int | None) -> gr.Blocks:
         with gr.Tabs():
             with gr.Tab("Images"):
                 gr.HTML(f'<div class="meta"><span>Modèle : <b>{images.name}</b></span>'
-                        '<span>Données : test CIFAKE, 20 000 images jamais vues</span>'
-                        f'<span>Seuil : <b>{fmt(images.threshold)}</b></span></div>')
+                        f'<span>Données : {images.data_label}</span>'
+                        f'<span>Seuil (choisi sur validation) : <b>{fmt(images.threshold)}</b></span></div>')
                 pair_i, probs_i = gr.State(None), gr.State(None)
                 with gr.Row(equal_height=True):
                     with gr.Column():
@@ -403,6 +529,21 @@ def build_app(seed: int | None) -> gr.Blocks:
                 show_i.click(img_reveal, [pair_i, probs_i], [res_a_i, res_b_i, sum_i])
                 for comp in (a_i, b_i):
                     comp.upload(forget, None, [pair_i, probs_i, res_a_i, res_b_i, sum_i])
+
+            with gr.Tab("Votre image"):
+                gr.HTML(f'<div class="meta"><span>Modèle : <b>{images.name}</b></span>'
+                        '<span>Déposez n’importe quelle photo : elle est recadrée au centre puis analysée</span></div>')
+                with gr.Row():
+                    with gr.Column(scale=3):
+                        one_in = gr.Image(label="Votre image", type="pil", height=380, sources=["upload", "clipboard"],
+                                          buttons=[])
+                    with gr.Column(scale=2):
+                        one_out = gr.HTML(score_empty("Déposez une image pour lancer l’analyse."))
+                        one_run = gr.Button("Analyser", variant="primary")
+                        gr.HTML(f'<div class="summary summary--muted">'
+                                f'{html.escape(getattr(images, "about", "Modèle CIFAKE : images 32×32 uniquement."))}</div>')
+                one_run.click(one_analyse, one_in, one_out)
+                one_in.upload(one_analyse, one_in, one_out)
 
             with gr.Tab("Audio"):
                 gr.HTML('<div class="meta"><span>Modèle : <b>AudioCNN</b></span>'
@@ -438,8 +579,10 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=7860)
     parser.add_argument("--seed", type=int, default=None, help="pour rejouer les mêmes tirages")
     parser.add_argument("--no-browser", action="store_true", help="ne pas ouvrir le navigateur")
+    parser.add_argument("--image-model", choices=["auto", "mix", "genimage", "cifake"], default="auto",
+                        help="modèle image : auto = le modèle retenu, sinon les replis")
     args = parser.parse_args()
-    build_app(args.seed).launch(server_name="127.0.0.1", server_port=args.port, inbrowser=not args.no_browser,
+    build_app(args.seed, args.image_model).launch(server_name="127.0.0.1", server_port=args.port, inbrowser=not args.no_browser,
                                 theme=THEME, css=CSS, js=FORCE_LIGHT, footer_links=[])
 
 
